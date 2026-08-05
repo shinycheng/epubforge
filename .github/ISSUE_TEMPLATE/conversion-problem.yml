@@ -1,0 +1,59 @@
+name: 转换效果有问题 / Bad conversion result
+description: 章节识别错了、正文被误删、编码乱码等
+labels: ["conversion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请**不要**上传有版权的小说原文。下面的 `inspect --json` 输出已经包含了
+        诊断所需的全部信息，且不含正文内容。
+
+        Please do **not** attach copyrighted novel text. The `inspect --json`
+        output below carries everything needed to diagnose the problem and
+        contains no prose.
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: inspect 输出
+      description: 运行 `epubforge inspect 你的文件.txt -v --json` 并粘贴结果
+      render: json
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望的结果
+      description: 例如「应该识别出 320 章，实际只认出 12 章」
+    validations:
+      required: true
+
+  - type: textarea
+    id: sample
+    attributes:
+      label: 能复现问题的最小片段
+      description: |
+        如果问题出在章节标题格式上，贴几行标题就够了（例如 `☆、第一章 相遇`）。
+        不需要正文。
+      render: text
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: "`epubforge --version` 的输出"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 平台
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Docker
+    validations:
+      required: true

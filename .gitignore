@@ -1,0 +1,14 @@
+/target
+**/*.rs.bk
+*.pdb
+
+# Local test material and generated books
+/samples/
+*.epub
+!tests/fixtures/*.epub
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

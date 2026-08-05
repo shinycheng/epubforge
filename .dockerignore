@@ -1,0 +1,10 @@
+target/
+.git/
+.github/
+samples/
+docs/
+*.epub
+*.txt
+.DS_Store
+README*.md
+CHANGELOG.md

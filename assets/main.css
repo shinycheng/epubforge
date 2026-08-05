@@ -1,0 +1,206 @@
+@charset "utf-8";
+
+/* epubforge default stylesheet
+ *
+ * Design rule: define STRUCTURE, never APPEARANCE.
+ *
+ * This stylesheet deliberately does not set `font-family`, `font-size`, `color`
+ * or `background`, and uses no `!important`. Those belong to the reader — the
+ * single most common defect in converted EPUBs is a stylesheet that pins the
+ * typeface at 16px black Song, which then fights the user's own settings and
+ * looks broken in dark mode.
+ *
+ * Because no colours are declared here, dark mode works for free: the reading
+ * app supplies both foreground and background.
+ */
+
+html {
+  orphans: 2;
+  widows: 2;
+}
+
+body {
+  margin: 0 1em;
+  padding: 0;
+  line-height: 1.7;
+  text-align: justify;
+  text-justify: inter-ideograph;
+  -webkit-hyphens: none;
+  hyphens: none;
+  word-wrap: break-word;
+}
+
+/* ---- prose ---------------------------------------------------------- */
+
+/* Chinese convention: indent the first line by two characters, no gap between
+ * paragraphs. The indent lives here rather than as 全角空格 in the text, so the
+ * reader can restyle it and copied text stays clean. */
+p {
+  margin: 0;
+  text-indent: 2em;
+}
+
+/* Latin-script books use the opposite convention. */
+body.latin p {
+  margin: 0 0 0.75em;
+  text-indent: 0;
+}
+
+/* ---- headings -------------------------------------------------------- */
+
+h1,
+h2,
+h3 {
+  text-indent: 0;
+  text-align: center;
+  line-height: 1.4;
+  font-weight: 600;
+  page-break-after: avoid;
+  break-after: avoid;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+h2.chapter-title {
+  margin: 1.6em 0 1.8em;
+  font-size: 1.3em;
+}
+
+/* A volume heading appears above the first chapter of that volume rather than
+ * on a page of its own — a page containing only "第二卷" is a dead end when you
+ * are paging through on a phone. */
+h1.volume-title {
+  margin: 2.4em 0 0.2em;
+  font-size: 1.7em;
+  letter-spacing: 0.15em;
+}
+
+h1.volume-title + h2.chapter-title {
+  margin-top: 2.4em;
+}
+
+/* ---- scene breaks ---------------------------------------------------- */
+
+p.sep {
+  margin: 1.6em 0;
+  text-indent: 0;
+  text-align: center;
+  letter-spacing: 0.6em;
+  opacity: 0.6;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+/* ---- verse, letters, quoted documents -------------------------------- */
+
+.verse {
+  margin: 1.2em 0 1.2em 2em;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+.verse p {
+  margin: 0;
+  text-indent: 0;
+  text-align: left;
+}
+
+/* ---- cover ----------------------------------------------------------- */
+
+body.cover {
+  margin: 0;
+  padding: 0;
+  text-align: center;
+}
+
+.cover-wrap {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  page-break-after: always;
+  break-after: page;
+}
+
+.cover-wrap img {
+  max-width: 100%;
+  max-height: 100%;
+  height: auto;
+  width: auto;
+}
+
+/* ---- title page ------------------------------------------------------ */
+
+body.titlepage {
+  text-align: center;
+}
+
+.tp-title {
+  margin: 22% 0 0;
+  font-size: 2em;
+  font-weight: 700;
+  line-height: 1.35;
+  text-indent: 0;
+}
+
+.tp-series {
+  margin: 1.2em 0 0;
+  text-indent: 0;
+  opacity: 0.7;
+  letter-spacing: 0.1em;
+}
+
+.tp-author {
+  margin: 1.6em 0 0;
+  text-indent: 0;
+  font-size: 1.1em;
+}
+
+.tp-desc {
+  margin: 3.5em 0 0;
+  text-align: justify;
+  opacity: 0.85;
+}
+
+.tp-desc p {
+  text-indent: 2em;
+}
+
+body.latin .tp-desc p {
+  text-indent: 0;
+}
+
+/* ---- navigation document --------------------------------------------- */
+
+body.nav {
+  text-align: left;
+}
+
+nav ol {
+  list-style-type: none;
+  margin: 0;
+  padding: 0 0 0 1em;
+  line-height: 2;
+}
+
+nav > ol {
+  padding-left: 0;
+}
+
+nav a {
+  text-decoration: none;
+}
+
+/* ---- images ---------------------------------------------------------- */
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+.illus {
+  margin: 1.2em 0;
+  text-align: center;
+  text-indent: 0;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}

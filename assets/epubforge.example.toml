@@ -1,0 +1,96 @@
+# epubforge configuration
+#
+# Put this next to your .txt as `epubforge.toml` (applies to every txt in the
+# folder) or `<filename>.epubforge.toml` (applies to that one book).
+# CLI flags override anything set here.
+
+# webnovel | published | lightnovel | raw
+profile = "webnovel"
+
+[meta]
+# Anything left out is inferred from the filename and the first lines of the text.
+# title        = "我的书名"
+# author       = "作者名"
+# language     = "zh-Hans"       # zh-Hans / zh-Hant / en — affects line breaking
+# description  = "一句话简介"
+# publisher    = ""
+# series       = "系列名"
+# series_index = 1
+# tags         = ["玄幻", "完结"]
+# date         = "2026-08-05"
+# identifier   = ""              # stable id; a UUID is generated when omitted
+
+[clean]
+# auto | always | never — re-join text that was hard-wrapped at a fixed column
+join_hard_wraps = "auto"
+
+# Strip site watermarks, download URLs, 求推荐票, QQ groups, …
+strip_ads = true
+
+# Your own ad patterns (Rust regex, matched against a whole trimmed line)
+extra_ad_patterns = []
+
+# Lines matching these are never treated as ads, even if they repeat
+keep_patterns = []
+
+# A short line repeated in >= this fraction of chapters is considered an ad
+ad_frequency_threshold = 0.25
+
+# Normalise …… —— quotes and full/half-width punctuation
+normalize_punctuation = true
+
+# Collapse runs of blank lines down to this many
+max_blank_lines = 1
+
+# Recognise "* * *", "———", "※※※" as scene separators
+detect_separators = true
+
+# none | hans | hant | tw | hk | cn  (requires the `zhconv` feature)
+convert = "none"
+
+[detect]
+# Build a two-level TOC from 第 N 卷 / 第 N 部 headings
+volumes = true
+
+# Extra heading patterns, tried alongside the built-in library.
+# Use a capture group named `num` for the ordinal and `title` for the text.
+extra_chapter_patterns = []
+extra_volume_patterns = []
+
+# Ignore the built-in pattern library and use only yours
+replace_builtin_patterns = false
+
+# A line wider than this many display columns is prose, not a heading
+max_heading_width = 60
+
+# Reject a heading pattern whose average chapter is shorter than this
+min_chapter_chars = 150
+
+# split | single | fail — what to do when no headings are found at all
+fallback = "split"
+fallback_chars = 8000
+
+[output]
+# dir = "./out"
+
+# Placeholders: {title} {author} {series} {series_index} {stem}
+filename = "{title} - {author}"
+
+# "auto" generates one from the title and author;
+# "none" omits it; { file = "cover.jpg" } uses your own image.
+cover = "auto"
+
+# Replace the built-in stylesheet entirely
+# css = "my.css"
+
+# Appended after the built-in stylesheet
+# extra_css = "p { line-height: 1.8; }"
+
+# Also write toc.ncx and an OPF <guide> for EPUB 2 era readers
+epub2_compat = true
+
+# Emit a title page as the first content document
+title_page = true
+
+# Write one EPUB per volume instead of a single file
+split_volumes = false

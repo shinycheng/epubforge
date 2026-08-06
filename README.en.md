@@ -29,7 +29,8 @@ epubforge is built to get each of those right.
 | Hard wrapping | Kept as-is, one line per paragraph | Statistically detected and rebuilt |
 | Watermarks | Kept as-is | Pattern library + frequency heuristic, every deletion reported |
 | Metadata | Empty | Title, author, series, blurb, tags, language — with provenance |
-| Cover | None | Deterministically generated from the title |
+| Cover | None | Generated from the title, or downloaded when scraping |
+| Chapter titles | Whatever the TXT has, damaged or not | Optionally replaced with the site's official ones |
 | Typography | Often pins fonts and sizes | Structure only; the reader owns the appearance |
 | Validation | None | Built-in spec checks, optional `epubcheck` hand-off |
 
@@ -119,6 +120,19 @@ title+author, so re-converting a book keeps its identity in your library.
 **Typography.** The stylesheet defines structure and nothing else — no
 `font-family`, no `font-size`, no `color`, no `!important`. Those belong to the
 reader. Because no colours are declared, dark mode works for free.
+
+**Scraping (optional).** `--scrape` looks the book up by title and author,
+or `--scrape-url` takes a book page directly. It fills in the blurb, genre
+tags, completion status and cover — and, most usefully, replaces damaged
+chapter headings with the site's own. Alignment is not positional: the
+catalogue is cut into monotonically increasing ordinal runs (so a volume that
+restarts at 第一章 cannot hijack the main sequence), the run overlapping the
+local book best is chosen, and the whole thing is abandoned if fewer than 60%
+of chapters correspond. Book pages are read through the `og:novel:*` meta
+convention, which most Chinese fiction sites implement, so the URL path is not
+tied to one provider. Metadata only — chapter text is never requested — and no
+bot-detection is ever circumvented: a challenged request simply falls back to
+local inference.
 
 **Validation.** `epubcheck` is the reference validator but is a Java app and
 cannot be bundled into a static binary. So the invariants that actually break

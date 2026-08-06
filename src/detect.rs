@@ -348,14 +348,14 @@ fn collect_hits(lines: &[&str], re: &Regex, max_width: usize) -> Vec<Hit> {
         }
         if let Some(c) = re.captures(t) {
             let num = c.name("num").and_then(|m| parse_ordinal(m.as_str()));
-            let title = c
-                .name("title")
-                .map(|m| m.as_str().trim().to_string())
-                .filter(|s| !s.is_empty());
+            // Keep the whole heading line as the title. Chinese ebooks show
+            // "第一章 陨落的天才" in the TOC, not a bare "陨落的天才", and it is
+            // also what an official catalogue entry looks like — which is what
+            // makes `crate::align` able to swap one for the other.
             hits.push(Hit {
                 line: i,
                 num,
-                title: title.unwrap_or_else(|| t.to_string()),
+                title: t.to_string(),
                 kind: ChapterKind::Numbered,
             });
         }
@@ -722,7 +722,7 @@ mod tests {
         let (vols, report) = detect(&text, &DetectConfig::default());
         assert_eq!(report.chapter_pattern.as_deref(), Some("cn-chapter"));
         assert_eq!(report.chapters, 12);
-        assert_eq!(vols[0].chapters[0].title, "测试标题");
+        assert_eq!(vols[0].chapters[0].title, "第1章 测试标题");
         assert_eq!(vols[0].chapters[0].number, Some(1));
         assert!(report.numbering_gaps.is_empty());
     }
@@ -767,7 +767,7 @@ mod tests {
         let (vols, report) = detect(&text, &DetectConfig::default());
         assert_eq!(report.volumes, 3);
         assert_eq!(report.chapters, 15);
-        assert_eq!(vols[0].title.as_deref(), Some("卷名1"));
+        assert_eq!(vols[0].title.as_deref(), Some("第1卷 卷名1"));
         assert_eq!(vols[0].chapters.len(), 5);
     }
 

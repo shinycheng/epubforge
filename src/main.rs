@@ -1,7 +1,9 @@
 //! epubforge CLI.
 
+use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -9,7 +11,11 @@ use rayon::prelude::*;
 
 use epubforge::config::{AutoFlag, Config, CoverMode, Fallback, Profile, Variant};
 use epubforge::report::{self, Style};
-use epubforge::{analyze, collect_inputs, convert, ConvertOptions};
+use epubforge::scrape::Candidate;
+use epubforge::{
+    analyze, collect_inputs, convert, scrape_into, search_candidates, write_outputs, Conversion,
+    ConvertOptions, ScrapeOptions,
+};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -108,6 +114,28 @@ struct SharedArgs {
     #[arg(long = "convert-to", value_enum, value_name = "VARIANT")]
     convert_to: Option<VariantArg>,
 
+    /// 联网刮削元数据：用书名+作者搜索，补全简介/标签/封面并采用官方章节标题
+    #[arg(long)]
+    scrape: bool,
+    /// 直接指定书籍链接，跳过搜索（隐含 --scrape）
+    #[arg(long, value_name = "URL")]
+    scrape_url: Option<String>,
+    /// 搜索结果不够确信时也采用最佳匹配，不询问
+    #[arg(long)]
+    scrape_auto: bool,
+    /// 刮削时不采用官方章节标题
+    #[arg(long)]
+    no_official_titles: bool,
+    /// 刮削时不下载官方封面
+    #[arg(long)]
+    no_cover_download: bool,
+    /// 采用官方标题所需的最低章节对应比例（0–1）
+    #[arg(long, value_name = "RATIO", default_value = "0.6")]
+    title_match_ratio: f32,
+    /// 两次网络请求之间的最小间隔（毫秒）
+    #[arg(long, value_name = "MS", default_value = "1500")]
+    scrape_delay: u64,
+
     /// 详细输出
     #[arg(short, long)]
     verbose: bool,
@@ -117,6 +145,25 @@ struct SharedArgs {
     /// 以 JSON 输出报告
     #[arg(long)]
     json: bool,
+}
+
+impl SharedArgs {
+    /// Online lookup is on when asked for, or implied by an explicit URL.
+    fn scrape_options(&self) -> Option<ScrapeOptions> {
+        if !self.scrape && self.scrape_url.is_none() {
+            return None;
+        }
+        Some(ScrapeOptions {
+            url: self.scrape_url.clone(),
+            query_title: self.title.clone(),
+            query_author: self.author.clone(),
+            auto: self.scrape_auto,
+            adopt_titles: !self.no_official_titles,
+            min_title_ratio: self.title_match_ratio.clamp(0.0, 1.0),
+            download_cover: !self.no_cover_download,
+            delay: Duration::from_millis(self.scrape_delay),
+        })
+    }
 }
 
 #[derive(Args, Debug, Clone)]
@@ -273,7 +320,12 @@ fn cmd_inspect(args: InspectArgs) -> Result<ExitCode> {
     for input in &inputs {
         let cfg = build_config(&args.shared, None, input)?;
         match analyze(input, &cfg, args.shared.encoding.as_deref()) {
-            Ok(a) => {
+            Ok(mut a) => {
+                // `inspect --scrape` previews exactly what a conversion would
+                // apply, without writing anything.
+                if let Some(scrape) = args.shared.scrape_options() {
+                    scrape_into(&mut a, &scrape, None);
+                }
                 if args.shared.json {
                     // Reuse the conversion schema with an empty output list.
                     let conv = epubforge::Conversion {
@@ -320,21 +372,45 @@ fn cmd_convert(args: ConvertArgs) -> Result<ExitCode> {
             .ok();
     }
 
+    let scrape = args.shared.scrape_options();
     let opts = ConvertOptions {
         forced_encoding: args.shared.encoding.clone(),
         validate: !args.no_validate,
         epubcheck: args.epubcheck,
         force: args.force,
+        scrape: scrape.clone(),
     };
 
-    let results: Vec<(PathBuf, Result<epubforge::Conversion>)> = inputs
-        .par_iter()
-        .map(|input| {
-            let outcome = build_config(&args.shared, Some(&args), input)
-                .and_then(|cfg| convert(input, &cfg, &opts));
-            (input.clone(), outcome)
-        })
-        .collect();
+    let results: Vec<(PathBuf, Result<Conversion>)> = match &scrape {
+        // Scraping runs sequentially: outgoing requests are globally throttled
+        // anyway, so parallelism buys nothing, and the candidate prompt needs
+        // exclusive use of the terminal.
+        Some(scrape) => inputs
+            .iter()
+            .map(|input| {
+                let outcome = build_config(&args.shared, Some(&args), input).and_then(|cfg| {
+                    convert_scraping(
+                        input,
+                        &cfg,
+                        &opts,
+                        scrape,
+                        inputs.len(),
+                        style,
+                        !args.shared.json && !args.shared.quiet,
+                    )
+                });
+                (input.clone(), outcome)
+            })
+            .collect(),
+        None => inputs
+            .par_iter()
+            .map(|input| {
+                let outcome = build_config(&args.shared, Some(&args), input)
+                    .and_then(|cfg| convert(input, &cfg, &opts));
+                (input.clone(), outcome)
+            })
+            .collect(),
+    };
 
     let mut failures = 0usize;
     let mut validation_errors = 0usize;
@@ -380,6 +456,109 @@ fn cmd_convert(args: ConvertArgs) -> Result<ExitCode> {
     } else {
         ExitCode::SUCCESS
     })
+}
+
+/// Convert one book with an online lookup, prompting for the match when the
+/// session can support it.
+fn convert_scraping(
+    input: &std::path::Path,
+    cfg: &Config,
+    opts: &ConvertOptions,
+    scrape: &ScrapeOptions,
+    total_inputs: usize,
+    style: Style,
+    allow_prompt: bool,
+) -> Result<Conversion> {
+    let start = std::time::Instant::now();
+    let mut analysis = analyze(input, cfg, opts.forced_encoding.as_deref())?;
+
+    // Asking only makes sense for a single book, on a terminal, when the user
+    // has not already told us which one it is.
+    let interactive = scrape.url.is_none()
+        && !scrape.auto
+        && total_inputs == 1
+        && allow_prompt
+        && std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal();
+
+    let mut skipped = false;
+    let chosen = if interactive {
+        match search_candidates(&analysis, scrape) {
+            Ok(candidates) if !candidates.is_empty() => {
+                match prompt_for_candidate(&candidates, style) {
+                    Some(c) => Some(c),
+                    None => {
+                        skipped = true;
+                        None
+                    }
+                }
+            }
+            Ok(_) => None,
+            Err(e) => {
+                eprintln!("{} 搜索失败：{e:#}", style.warn_tag());
+                skipped = true;
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    if !skipped {
+        scrape_into(&mut analysis, scrape, chosen.as_ref());
+    }
+
+    let outputs = write_outputs(&analysis, cfg, opts)?;
+    Ok(Conversion {
+        analysis,
+        outputs,
+        elapsed: start.elapsed(),
+    })
+}
+
+/// Show the search hits and let the user pick one. `None` means "skip".
+fn prompt_for_candidate(candidates: &[Candidate], style: Style) -> Option<Candidate> {
+    let shown: Vec<&Candidate> = candidates.iter().take(8).collect();
+
+    println!("\n{}", style.heading("搜索到以下结果"));
+    for (i, c) in shown.iter().enumerate() {
+        println!(
+            "  {:>2}. {}  {}  {}",
+            i + 1,
+            c.title,
+            c.author.as_deref().unwrap_or("佚名"),
+            style.dim_text(&format!(
+                "{} · {} · 匹配度 {:.0}",
+                c.sub_category
+                    .as_deref()
+                    .or(c.category.as_deref())
+                    .unwrap_or("—"),
+                c.words.as_deref().unwrap_or("字数未知"),
+                c.score
+            ))
+        );
+    }
+    print!("\n选择编号（回车采用第 1 项，输入 s 跳过刮削）: ");
+    std::io::stdout().flush().ok();
+
+    let mut line = String::new();
+    if std::io::stdin().read_line(&mut line).is_err() {
+        return None;
+    }
+    let line = line.trim();
+    if line.eq_ignore_ascii_case("s") || line.eq_ignore_ascii_case("skip") {
+        return None;
+    }
+    if line.is_empty() {
+        return shown.first().map(|c| (*c).clone());
+    }
+    match line.parse::<usize>() {
+        Ok(n) if n >= 1 && n <= shown.len() => Some(shown[n - 1].clone()),
+        _ => {
+            eprintln!("无法识别的输入，已跳过刮削");
+            None
+        }
+    }
 }
 
 /// Layer profile defaults < config file < CLI flags.

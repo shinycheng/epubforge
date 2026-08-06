@@ -6,6 +6,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Online metadata lookup** (`--scrape`, `--scrape-url`, `--scrape-auto`).
+  Searches by title and author — either inferred or given with
+  `--title`/`--author` — scores the candidates, and fills in the blurb, genre
+  tags, completion status, publication date and cover. A book URL can be given
+  directly to skip the search.
+- **Official chapter titles.** Damaged headings (`第一章` with the subtitle
+  lost) are replaced with the site's. The catalogue is cut into monotonically
+  increasing ordinal runs so a volume that restarts its numbering cannot
+  hijack the main sequence, and the alignment is abandoned wholesale if fewer
+  than `--title-match-ratio` of chapters correspond.
+- **Generic `og:novel` provider**, so `--scrape-url` works on any site
+  implementing that meta convention rather than a single hard-coded one.
+- Cover images are downloaded at full size and preferred over the generated one.
+- Chapter titles now keep the whole heading line (`第一章 陨落的天才` rather
+  than `陨落的天才`), matching Chinese ebook convention.
+
+### Notes
+
+- Scraping requests metadata only, never chapter text; it is rate limited to
+  one request per 1.5 s by default, runs sequentially, and falls back to local
+  inference on any failure — including a site returning an access challenge,
+  which is never worked around.
+
 ## [0.1.0] - 2026-08-05
 
 First release.

@@ -29,6 +29,21 @@ impl Style {
         Style { color: false }
     }
 
+    /// Emphasised label, for section headings in interactive prompts.
+    pub fn heading(&self, s: &str) -> String {
+        self.bold(s)
+    }
+
+    /// De-emphasised secondary text.
+    pub fn dim_text(&self, s: &str) -> String {
+        self.dim(s)
+    }
+
+    /// The standard warning tag used across the CLI.
+    pub fn warn_tag(&self) -> String {
+        self.yellow("提示")
+    }
+
     fn paint(&self, code: &str, s: &str) -> String {
         if self.color {
             format!("\x1b[{code}m{s}\x1b[0m")
@@ -230,6 +245,74 @@ fn stage_lines(a: &Analysis, style: Style) -> String {
     structure.push_str(&style.dim(&format!(" · {} 字", thousands(a.book.char_count() as u64))));
     s.push_str(&format!("  {}  {}\n", style.bold("结构"), structure));
 
+    s.push_str(&scrape_lines(a, style));
+    s
+}
+
+/// The online-lookup section. Absent entirely when scraping was not requested.
+fn scrape_lines(a: &Analysis, style: Style) -> String {
+    let Some(sc) = &a.scrape else {
+        return String::new();
+    };
+    let mut s = String::new();
+
+    if let Some(err) = &sc.error {
+        s.push_str(&format!(
+            "  {}  {}\n",
+            style.bold("刮削"),
+            style.yellow(&format!("未应用：{err}"))
+        ));
+        for c in sc.candidates.iter().take(5) {
+            s.push_str(&format!(
+                "        {} {}  {}\n",
+                style.dim("候选"),
+                c.title,
+                style.dim(&format!(
+                    "{} · {} · {:.0}",
+                    c.author.as_deref().unwrap_or("佚名"),
+                    c.words.as_deref().unwrap_or("—"),
+                    c.score
+                ))
+            ));
+        }
+        return s;
+    }
+
+    let mut head = format!(
+        "{} · {} / {}",
+        sc.source,
+        sc.matched_title.as_deref().unwrap_or("—"),
+        sc.matched_author.as_deref().unwrap_or("—")
+    );
+    if let Some(score) = sc.score {
+        head.push_str(&style.dim(&format!("  匹配度 {score:.0}")));
+    }
+    s.push_str(&format!("  {}  {}\n", style.bold("刮削"), head));
+
+    let mut detail: Vec<String> = Vec::new();
+    if !sc.filled.is_empty() {
+        detail.push(format!("补全 {}", sc.filled.join("·")));
+    }
+    if sc.cover_downloaded {
+        detail.push("封面已下载".into());
+    }
+    match &sc.titles {
+        Some(t) if t.skipped.is_none() => detail.push(format!(
+            "官方标题 {}/{} 已采用（改写 {}）",
+            t.matched, t.eligible, t.applied
+        )),
+        Some(t) => detail.push(style.yellow(&format!(
+            "官方标题未采用：{}",
+            t.skipped.as_deref().unwrap_or("")
+        ))),
+        None => {}
+    }
+    if !detail.is_empty() {
+        s.push_str(&format!("        {}\n", detail.join(" · ")));
+    }
+    for w in sc.warnings.iter().take(3) {
+        s.push_str(&format!("        {} {w}\n", style.yellow("提示")));
+    }
     s
 }
 
@@ -451,6 +534,30 @@ pub fn conversion_json(c: &Conversion) -> serde_json::Value {
             "numbering_gaps": a.detect.numbering_gaps,
             "score": a.detect.score,
         },
+        "scrape": a.scrape.as_ref().map(|sc| json!({
+            "source": sc.source,
+            "url": sc.url,
+            "matched_title": sc.matched_title,
+            "matched_author": sc.matched_author,
+            "score": sc.score,
+            "filled": sc.filled,
+            "official_chapters": sc.official_chapters,
+            "cover_downloaded": sc.cover_downloaded,
+            "titles": sc.titles.as_ref().map(|t| json!({
+                "matched": t.matched,
+                "eligible": t.eligible,
+                "applied": t.applied,
+                "ratio": t.ratio,
+                "run": t.run,
+                "skipped": t.skipped,
+            })),
+            "warnings": sc.warnings,
+            "error": sc.error,
+            "candidates": sc.candidates.iter().map(|c| json!({
+                "id": c.id, "title": c.title, "author": c.author,
+                "words": c.words, "score": c.score, "url": c.url,
+            })).collect::<Vec<_>>(),
+        })),
         "outputs": c.outputs.iter().map(|o| json!({
             "path": o.epub.path.to_string_lossy(),
             "bytes": o.epub.bytes,

@@ -21,13 +21,16 @@ name = "epubforge"
 path = "src/lib.rs"
 
 [features]
-default = ["cover", "zhconv"]
+default = ["cover", "zhconv", "scrape"]
 # Rasterise the generated SVG cover to PNG (best reader compatibility, incl. Kindle).
 # Without it, covers are embedded as SVG, which some e-ink readers ignore.
 cover = ["dep:resvg"]
 # Simplified <-> Traditional Chinese conversion (word-level, MediaWiki tables).
 # Adds noticeable compile time and ~5 MB to the binary.
 zhconv = ["dep:zhconv"]
+# Online metadata lookup (search by title/author, or fetch a book URL directly).
+# Off by default at runtime; this only compiles the capability in.
+scrape = ["dep:ureq"]
 
 [dependencies]
 anyhow = "1"
@@ -49,6 +52,7 @@ sha2 = "0.10"
 
 resvg = { version = "0.45", optional = true }
 zhconv = { version = "0.3", optional = true }
+ureq = { version = "2", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

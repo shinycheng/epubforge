@@ -2,8 +2,8 @@
 
 Turn messy TXT novels into **proper EPUB 3** — real chapters, real metadata, real typography.
 
-[![CI](https://github.com/OWNER/epubforge/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/epubforge/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/OWNER/epubforge)](https://github.com/OWNER/epubforge/releases)
+[![CI](https://github.com/shinycheng/epubforge/actions/workflows/ci.yml/badge.svg)](https://github.com/shinycheng/epubforge/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/shinycheng/epubforge)](https://github.com/shinycheng/epubforge/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 *中文说明：[README.md](README.md)*
@@ -41,7 +41,7 @@ lives — but the pipeline is language-agnostic and handles English novels
 
 ## Install
 
-Download a binary from [Releases](https://github.com/OWNER/epubforge/releases).
+Download a binary from [Releases](https://github.com/shinycheng/epubforge/releases).
 No runtime dependencies.
 
 | Platform | Archive |
@@ -55,13 +55,13 @@ No runtime dependencies.
 Docker:
 
 ```bash
-docker run --rm -v "$PWD:/work" ghcr.io/OWNER/epubforge book.txt
+docker run --rm -v "$PWD:/work" ghcr.io/shinycheng/epubforge book.txt
 ```
 
 From source:
 
 ```bash
-cargo install --git https://github.com/OWNER/epubforge
+cargo install --git https://github.com/shinycheng/epubforge
 ```
 
 ---

@@ -77,5 +77,5 @@ First release.
   (Intel + Apple Silicon), Windows (x86_64/aarch64), and a multi-arch Docker
   image.
 
-[Unreleased]: https://github.com/OWNER/epubforge/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/OWNER/epubforge/releases/tag/v0.1.0
+[Unreleased]: https://github.com/shinycheng/epubforge/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/shinycheng/epubforge/releases/tag/v0.1.0

@@ -2,8 +2,8 @@
 
 把杂乱的 TXT 小说转成**真正规范的 EPUB 3**——真目录、真元数据、真排版。
 
-[![CI](https://github.com/OWNER/epubforge/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/epubforge/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/OWNER/epubforge)](https://github.com/OWNER/epubforge/releases)
+[![CI](https://github.com/shinycheng/epubforge/actions/workflows/ci.yml/badge.svg)](https://github.com/shinycheng/epubforge/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/shinycheng/epubforge)](https://github.com/shinycheng/epubforge/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 *English: [README.en.md](README.en.md)*
@@ -34,7 +34,7 @@ epubforge 的目标不是「能转」，而是**把上面每一条都真正做�
 
 ### 下载二进制（推荐）
 
-到 [Releases](https://github.com/OWNER/epubforge/releases) 下载对应平台的压缩包，解压即用，无任何运行时依赖。
+到 [Releases](https://github.com/shinycheng/epubforge/releases) 下载对应平台的压缩包，解压即用，无任何运行时依赖。
 
 | 平台 | 文件 |
 |---|---|
@@ -53,7 +53,7 @@ xattr -d com.apple.quarantine ./epubforge
 ### Docker
 
 ```bash
-docker run --rm -v "$PWD:/work" ghcr.io/OWNER/epubforge "我的小说.txt"
+docker run --rm -v "$PWD:/work" ghcr.io/shinycheng/epubforge "我的小说.txt"
 ```
 
 镜像内已装好 Noto CJK 字体，封面能正常渲染。
@@ -61,7 +61,7 @@ docker run --rm -v "$PWD:/work" ghcr.io/OWNER/epubforge "我的小说.txt"
 ### 从源码编译
 
 ```bash
-cargo install --git https://github.com/OWNER/epubforge
+cargo install --git https://github.com/shinycheng/epubforge
 ```
 
 ---

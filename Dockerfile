@@ -23,12 +23,12 @@ RUN apk add --no-cache font-noto-cjk ca-certificates
 
 COPY --from=builder /src/target/release/epubforge /usr/local/bin/epubforge
 
-# Mount your books here:  docker run --rm -v "$PWD:/work" ghcr.io/OWNER/epubforge book.txt
+# Mount your books here:  docker run --rm -v "$PWD:/work" ghcr.io/shinycheng/epubforge book.txt
 WORKDIR /work
 
 LABEL org.opencontainers.image.title="epubforge" \
       org.opencontainers.image.description="Turn messy TXT novels into proper EPUB 3" \
-      org.opencontainers.image.source="https://github.com/OWNER/epubforge" \
+      org.opencontainers.image.source="https://github.com/shinycheng/epubforge" \
       org.opencontainers.image.licenses="MIT"
 
 ENTRYPOINT ["epubforge"]

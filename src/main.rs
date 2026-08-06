@@ -114,7 +114,7 @@ struct SharedArgs {
     #[arg(long = "convert-to", value_enum, value_name = "VARIANT")]
     convert_to: Option<VariantArg>,
 
-    /// 联网刮削元数据：用书名+作者搜索，补全简介/标签/封面并采用官方章节标题
+    /// 联网刮削元数据：用书名+作者搜索，补全作者/简介/标签/封面/完结状态
     #[arg(long)]
     scrape: bool,
     /// 直接指定书籍链接，跳过搜索（隐含 --scrape）
@@ -123,15 +123,9 @@ struct SharedArgs {
     /// 搜索结果不够确信时也采用最佳匹配，不询问
     #[arg(long)]
     scrape_auto: bool,
-    /// 刮削时不采用官方章节标题
-    #[arg(long)]
-    no_official_titles: bool,
     /// 刮削时不下载官方封面
     #[arg(long)]
     no_cover_download: bool,
-    /// 采用官方标题所需的最低章节对应比例（0–1）
-    #[arg(long, value_name = "RATIO", default_value = "0.6")]
-    title_match_ratio: f32,
     /// 两次网络请求之间的最小间隔（毫秒）
     #[arg(long, value_name = "MS", default_value = "1500")]
     scrape_delay: u64,
@@ -158,8 +152,6 @@ impl SharedArgs {
             query_title: self.title.clone(),
             query_author: self.author.clone(),
             auto: self.scrape_auto,
-            adopt_titles: !self.no_official_titles,
-            min_title_ratio: self.title_match_ratio.clamp(0.0, 1.0),
             download_cover: !self.no_cover_download,
             delay: Duration::from_millis(self.scrape_delay),
         })

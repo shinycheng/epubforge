@@ -203,12 +203,10 @@ pub fn infer(path: &Path, text: &str) -> (Metadata, MetaReport) {
     meta.language = Some(lang.to_string());
     report.language = Some(Source::Content);
 
-    if meta.author.is_none() {
-        report.notes.push("未能推断作者，可用 --author 指定".into());
-    }
-    if meta.title.is_none() {
-        report.notes.push("未能推断书名，可用 --title 指定".into());
-    }
+    // Gaps are *not* reported here: a later stage (config, CLI flags, or an
+    // online lookup) may still fill them in, and a warning written now would be
+    // stale by the time it is printed. `report.title`/`report.author` already
+    // record whether inference succeeded, so the reporter decides.
 
     (meta, report)
 }

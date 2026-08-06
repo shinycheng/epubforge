@@ -10,7 +10,6 @@
 //! can explain every decision without running the conversion. The scrape stage
 //! is optional and always degrades to local inference when it cannot complete.
 
-pub mod align;
 pub mod book;
 pub mod clean;
 pub mod config;
@@ -30,7 +29,6 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Context, Result};
 use uuid::Uuid;
 
-use crate::align::TitleAlignment;
 use crate::book::{Book, Metadata, Volume};
 use crate::config::{Config, CoverMode};
 use crate::cover::CoverImage;
@@ -49,10 +47,6 @@ pub struct ScrapeOptions {
     pub query_author: Option<String>,
     /// Take the best candidate even when it is not a confident match.
     pub auto: bool,
-    /// Replace local chapter titles with the site's.
-    pub adopt_titles: bool,
-    /// Minimum share of chapters that must line up before titles are adopted.
-    pub min_title_ratio: f32,
     /// Download the site's cover instead of generating one.
     pub download_cover: bool,
     /// Minimum interval between HTTP requests.
@@ -66,8 +60,6 @@ impl Default for ScrapeOptions {
             query_title: None,
             query_author: None,
             auto: false,
-            adopt_titles: true,
-            min_title_ratio: align::DEFAULT_MIN_RATIO,
             download_cover: true,
             delay: Duration::from_millis(1500),
         }
@@ -85,8 +77,6 @@ pub struct ScrapeReport {
     pub candidates: Vec<Candidate>,
     /// Metadata fields the scrape actually filled in.
     pub filled: Vec<&'static str>,
-    pub official_chapters: usize,
-    pub titles: Option<TitleAlignment>,
     pub cover_downloaded: bool,
     /// Non-fatal problems, e.g. the cover could not be downloaded.
     pub warnings: Vec<String>,
@@ -291,18 +281,8 @@ fn run_scrape(
     report.url = scraped.url.clone();
     report.matched_title = scraped.title.clone();
     report.matched_author = scraped.author.clone();
-    report.official_chapters = scraped.chapters.len();
 
     apply_scraped_metadata(analysis, &scraped, report);
-
-    if opts.adopt_titles && !scraped.chapters.is_empty() {
-        let alignment = align::apply_official_titles(
-            &mut analysis.book,
-            &scraped.chapters,
-            opts.min_title_ratio,
-        );
-        report.titles = Some(alignment);
-    }
 
     if opts.download_cover {
         if let Some(url) = &scraped.cover_url {

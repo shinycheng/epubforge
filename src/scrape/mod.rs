@@ -4,15 +4,15 @@
 //! have settled on:
 //!
 //! ```text
-//! txt ─▶ 书名/作者 ─▶ search ─▶ 候选列表 ─▶ 打分/确认 ─▶ id ─▶ fetch ─▶ 元数据 + 官方目录
+//! txt ─▶ 书名/作者 ─▶ search ─▶ 候选列表 ─▶ 打分/确认 ─▶ id ─▶ fetch ─▶ 元数据
 //!                                                   ▲
 //!                        直接给 URL 时从这里切入 ────┘
 //! ```
 //!
 //! Two deliberate constraints:
 //!
-//! * **Metadata only.** Chapter *content* is never requested — that is
-//!   copyrighted text. Only titles, blurbs, tags and cover images are read.
+//! * **Metadata only.** Neither chapter text nor the chapter list is
+//!   requested — only the blurb, genre tags, completion status and cover.
 //! * **No bot-detection circumvention.** Providers are limited to endpoints
 //!   that serve ordinary server-rendered HTML to a normal client. If a site
 //!   starts challenging requests, the provider fails and the conversion falls
@@ -66,17 +66,6 @@ impl Candidate {
     }
 }
 
-/// One entry of the site's authoritative table of contents.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OfficialChapter {
-    /// Volume heading this entry sits under, when the site groups them.
-    pub volume: Option<String>,
-    /// Ordinal parsed from the title, when it has one.
-    pub number: Option<u64>,
-    /// Full heading text as the site presents it, e.g. `第一章 陨落的天才`.
-    pub title: String,
-}
-
 /// Everything a provider managed to retrieve for one book.
 #[derive(Debug, Clone, Default)]
 pub struct Scraped {
@@ -89,8 +78,6 @@ pub struct Scraped {
     pub status: Option<String>,
     pub cover_url: Option<String>,
     pub update_date: Option<String>,
-    /// Empty when the provider could not read a catalogue.
-    pub chapters: Vec<OfficialChapter>,
 }
 
 impl Scraped {

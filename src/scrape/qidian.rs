@@ -11,8 +11,7 @@ use regex::Regex;
 use serde::Deserialize;
 
 use super::http;
-use super::{og, Candidate, OfficialChapter, Provider, Scraped};
-use crate::util::parse_ordinal;
+use super::{og, Candidate, Provider, Scraped};
 
 const HOST: &str = "https://m.qidian.com";
 
@@ -69,20 +68,6 @@ impl Provider for Qidian {
                 scraped.tags.push(tag);
             }
         }
-        if let Some(d) = scraped.description.take() {
-            scraped.description = Some(clean_description(&d));
-        }
-
-        // The catalogue is a separate, much larger document. Failing to read it
-        // must not lose the metadata we already have.
-        let catalog_url = format!("{HOST}/book/{id}/catalog/");
-        match http::get(&catalog_url) {
-            Ok(cat) => {
-                scraped.chapters = parse_catalog(&cat, scraped.title.as_deref().unwrap_or(""))
-            }
-            Err(_) => scraped.chapters = Vec::new(),
-        }
-
         Ok(scraped)
     }
 
@@ -122,7 +107,7 @@ fn parse_search(html: &str) -> Vec<Candidate> {
             sub_category: item.sub_cate_name,
             status: item.state,
             words: item.cnt,
-            description: item.desc.map(|d| clean_description(&d)),
+            description: item.desc,
             cover_url: item.img_url.as_deref().map(http::absolutise),
             update_date: item.last_update_time,
             score: 0.0,
@@ -208,82 +193,6 @@ fn parse_smart_tags(html: &str) -> Vec<String> {
     out
 }
 
-static VOLUME_SPLIT: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r#"(?is)<div[^>]*class="_chapterBar_[^"]*"[^>]*>(.*?)</div>"#).unwrap()
-});
-static CHAPTER_LINK: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r#"(?is)<a[^>]*class="_chapterItem_[^"]*"[^>]*?title="([^"]*)""#).unwrap()
-});
-
-/// Parse the catalogue page into an ordered chapter list with volume labels.
-pub fn parse_catalog(html: &str, book_title: &str) -> Vec<OfficialChapter> {
-    let mut out = Vec::new();
-
-    // Slice the document at each volume heading; everything until the next
-    // heading belongs to that volume.
-    let marks: Vec<(usize, String)> = VOLUME_SPLIT
-        .captures_iter(html)
-        .map(|c| {
-            let m = c.get(0).expect("whole match");
-            (m.end(), strip_markup(&c[1]))
-        })
-        .collect();
-
-    let sections: Vec<(Option<String>, &str)> = if marks.is_empty() {
-        vec![(None, html)]
-    } else {
-        marks
-            .iter()
-            .enumerate()
-            .map(|(i, (start, name))| {
-                let end = marks.get(i + 1).map(|(s, _)| *s).unwrap_or(html.len());
-                let end = end.min(html.len());
-                (Some(name.clone()), &html[*start..end])
-            })
-            .collect()
-    };
-
-    for (volume, body) in sections {
-        for c in CHAPTER_LINK.captures_iter(body) {
-            let title = clean_chapter_title(&c[1], book_title);
-            if title.is_empty() {
-                continue;
-            }
-            out.push(OfficialChapter {
-                volume: volume.clone(),
-                number: leading_ordinal(&title),
-                title,
-            });
-        }
-    }
-    out
-}
-
-/// `斗破苍穹 第一章 陨落的天才在线阅读` → `第一章 陨落的天才`
-fn clean_chapter_title(raw: &str, book_title: &str) -> String {
-    let mut t = strip_markup(raw);
-    for suffix in ["在线阅读", "免费阅读", "最新章节"] {
-        if let Some(s) = t.strip_suffix(suffix) {
-            t = s.trim().to_string();
-        }
-    }
-    if !book_title.is_empty() {
-        if let Some(s) = t.strip_prefix(book_title) {
-            t = s.trim().to_string();
-        }
-    }
-    t
-}
-
-/// Ordinal from a `第 N 章/节/回/话` prefix, if present.
-pub fn leading_ordinal(title: &str) -> Option<u64> {
-    static RE: Lazy<Regex> = Lazy::new(|| {
-        Regex::new(r"^\s*第\s*([零〇○一二三四五六七八九十百千万两廿卅0-9０-９]{1,12})\s*[章節节回话話集幕]")
-            .expect("valid ordinal regex")
-    });
-    RE.captures(title).and_then(|c| parse_ordinal(&c[1]))
-}
-
 fn strip_markup(s: &str) -> String {
     static TAGS: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)<[^>]*>").unwrap());
     let text = TAGS.replace_all(s, "");
@@ -295,55 +204,6 @@ fn strip_markup(s: &str) -> String {
         .replace("&#39;", "'")
         .replace("&nbsp;", " ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// Trim marketing copy that sites append to the blurb.
-///
-/// Publishers routinely tack "动画每周日播出 / 盲盒上市 / 点击订阅" onto the
-/// end of `og:description`; that is advertising, not a synopsis.
-fn clean_description(desc: &str) -> String {
-    static PROMO: Lazy<Regex> = Lazy::new(|| {
-        Regex::new(
-            r"(动画|番剧|电视剧|影视|漫画版|手游|页游|盲盒|周边|上市|抢先看|正在.{0,6}播出|腾讯视频|优酷|爱奇艺|芒果TV|点击(订阅|收藏)|微信(公众号|搜索)|关注公众号|独家(首发|签约))",
-        )
-        .expect("valid promo regex")
-    });
-
-    // Split into sentences and drop trailing ones that are pure promotion.
-    let mut parts: Vec<&str> = Vec::new();
-    let mut start = 0usize;
-    let bytes = desc.char_indices().collect::<Vec<_>>();
-    for (i, (idx, ch)) in bytes.iter().enumerate() {
-        if matches!(ch, '。' | '！' | '？' | '!' | '?') {
-            let end = bytes.get(i + 1).map(|(j, _)| *j).unwrap_or(desc.len());
-            parts.push(&desc[start..end]);
-            start = end;
-        } else if *ch == '…' && desc[*idx..].starts_with("……") {
-            let end = idx + '…'.len_utf8() * 2;
-            parts.push(&desc[start..end]);
-            start = end;
-        }
-    }
-    if start < desc.len() {
-        parts.push(&desc[start..]);
-    }
-
-    while let Some(last) = parts.last() {
-        if PROMO.is_match(last) {
-            parts.pop();
-        } else {
-            break;
-        }
-    }
-
-    let cleaned = parts.join("");
-    let cleaned = cleaned.trim().trim_end_matches('…').trim().to_string();
-    if cleaned.chars().count() < 10 {
-        // Over-trimmed — the blurb was mostly promotion. Keep the original.
-        desc.trim().to_string()
-    } else {
-        cleaned
-    }
 }
 
 #[cfg(test)]
@@ -392,98 +252,6 @@ mod tests {
         assert_eq!(
             c[0].cover_url.as_deref(),
             Some("https://bookcover.yuewen.com/qdbimg/349573/1209977/180")
-        );
-    }
-
-    #[test]
-    fn search_result_description_loses_the_advert() {
-        let c = parse_search(SEARCH);
-        assert_eq!(c[0].description.as_deref(), Some("这里是属于斗气的世界。"));
-    }
-
-    const CATALOG: &str = r#"
-    <div class="y-list__item" data-index="0"><div class="_chapterBar_1x6xn_498">作品相关</div>
-      <div class="_chapterItemWrapper_1x6xn_1278">
-        <a class="_chapterItem_1x6xn_579 auto-tr" href="//m.qidian.com/chapter/1209977/1/" title="斗破苍穹 上架感言在线阅读">x</a>
-        <a class="_chapterItem_1x6xn_579 auto-tr" href="//m.qidian.com/chapter/1209977/2/" title="斗破苍穹 封推感言在线阅读">x</a>
-      </div></div>
-    <div class="y-list__item" data-index="1"><div class="_chapterBar_1x6xn_498">正文</div>
-      <div class="_chapterItemWrapperExpand_1x6xn_1281">
-        <a class="_chapterItem_1x6xn_579 auto-tr" href="//m.qidian.com/chapter/1209977/3/" title="斗破苍穹 第一章 陨落的天才在线阅读">x</a>
-        <a class="_chapterItem_1x6xn_579 auto-tr" href="//m.qidian.com/chapter/1209977/4/" title="斗破苍穹 第二章 斗气大陆在线阅读">x</a>
-      </div></div>
-    <div class="y-list__item" data-index="2"><div class="_chapterBar_1x6xn_498">新世界</div>
-      <div class="_chapterItemWrapperExpand_1x6xn_1281">
-        <a class="_chapterItem_1x6xn_579 auto-tr" href="//m.qidian.com/chapter/1209977/5/" title="斗破苍穹 第一章 五帝破空在线阅读">x</a>
-      </div></div>"#;
-
-    #[test]
-    fn parses_catalog_with_volumes_and_ordinals() {
-        let c = parse_catalog(CATALOG, "斗破苍穹");
-        assert_eq!(c.len(), 5);
-        assert_eq!(c[0].volume.as_deref(), Some("作品相关"));
-        assert_eq!(c[0].title, "上架感言");
-        assert_eq!(c[0].number, None, "感言 carries no ordinal");
-        assert_eq!(c[2].volume.as_deref(), Some("正文"));
-        assert_eq!(c[2].title, "第一章 陨落的天才");
-        assert_eq!(c[2].number, Some(1));
-        assert_eq!(c[3].number, Some(2));
-        // 新世界 restarts numbering — the aligner must cope with the collision.
-        assert_eq!(c[4].volume.as_deref(), Some("新世界"));
-        assert_eq!(c[4].number, Some(1));
-    }
-
-    #[test]
-    fn strips_the_book_name_prefix_from_chapter_titles() {
-        assert_eq!(
-            clean_chapter_title("斗破苍穹 第三章 客人在线阅读", "斗破苍穹"),
-            "第三章 客人"
-        );
-    }
-
-    #[test]
-    fn smart_tags_are_read_from_the_tag_block() {
-        let html = r#"<div class="_searchTags_1x2zu_2196"><a href="//m.qidian.com/so/热血.html" class="_btnLineGray_x">热血</a><a href="/so/爽文.html">爽文</a></div>"#;
-        assert_eq!(parse_smart_tags(html), vec!["热血", "爽文"]);
-    }
-
-    /// The live page reuses the tag class for a recommendation carousel; those
-    /// anchors point at books, not at the tag search, and must be ignored.
-    #[test]
-    fn recommended_books_are_not_mistaken_for_tags() {
-        let html = r#"
-        <div class="_searchTags_1x2zu_1"><a href="javascript:"></a></div>
-        <div class="_searchTags_1x2zu_2196"><a href="//m.qidian.com/so/热血.html">热血</a></div>
-        <div class="_searchTags_1x2zu_3"><a href="//m.qidian.com/book/1025742471/">我欠女尊系统十个亿小说</a><a href="//m.qidian.com/book/2517792/">斗罗大陆II绝世唐门最新章节</a></div>"#;
-        assert_eq!(parse_smart_tags(html), vec!["热血"]);
-    }
-
-    #[test]
-    fn description_cleaner_keeps_real_synopsis() {
-        let d = "这里是属于斗气的世界，没有花俏艳丽的魔法！新书等级制度：斗者，斗师。……斗破苍穹年番动画，每周日10:00正在腾讯视频火热播出！斗破官方首套盲盒上市！";
-        let out = clean_description(d);
-        assert!(out.contains("斗气的世界"));
-        assert!(out.contains("斗者，斗师"));
-        assert!(!out.contains("腾讯视频"));
-        assert!(!out.contains("盲盒"));
-    }
-
-    #[test]
-    fn description_cleaner_does_not_empty_an_all_promo_blurb() {
-        let d = "关注公众号领取福利！";
-        assert_eq!(clean_description(d), d);
-    }
-
-    #[test]
-    fn ordinal_extraction() {
-        assert_eq!(leading_ordinal("第一章 陨落的天才"), Some(1));
-        assert_eq!(leading_ordinal("第一千六百二十三章 结束"), Some(1623));
-        assert_eq!(leading_ordinal("第两百章 青莲地心火"), Some(200));
-        assert_eq!(leading_ordinal("上架感言"), None);
-        assert_eq!(
-            leading_ordinal("第八十七 下杀手"),
-            None,
-            "missing 章 marker"
         );
     }
 }

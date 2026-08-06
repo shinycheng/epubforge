@@ -38,18 +38,20 @@ static SEPARATOR_LINE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"^[\s　]*([*＊※·・\-—–=＝~～_〜]|\s){3,}[\s　]*$").expect("valid separator regex")
 });
 
-/// Patterns that mark a line as advertising rather than prose.
-const BUILTIN_AD_PATTERNS: &[&str] = &[
+/// Patterns specific enough to identify advertising in a line of any length:
+/// URLs, site watermarks, and fully-anchored release-group credits.
+const STRONG_AD_PATTERNS: &[&str] = &[
     // URLs and bare domains
     r"(?i)https?://|www\.[a-z0-9-]+\.|[a-z0-9-]+\.(com|net|org|cc|la|info|xyz|top|vip|club)(/|\b)",
     // Site self-promotion
     r"最新章节|最新更新|更新最快|全文阅读|免费阅读|无弹窗|無彈窗|txt下载|电子书下载|全本下载",
     r"请记住本站|記住本站|收藏本站|请收藏|請收藏|本站域名|域名(发布|發佈)|访问下载|訪問下載",
     r"手机(用户|阅读|閱讀|版)|移动版|掌上阅读|掌上閱讀|(手机|手機)看",
-    // Release-group signatures
-    r"本(书|書)由.{0,20}(整理|制作|製作|提供|发布|發佈)|(整理|校对|校對|制作|製作)[:：]?\s*\S{1,20}$",
-    // Author asides that are not part of the story
-    r"^[\s　]*[（(【\[]?\s*(未完待续|未完待續|求(推荐|推薦|收藏|订阅|訂閱|月票|打赏|打賞|票)|推荐票|推薦票|月票)",
+    // Anchored on 本书由, which prose never opens with. There is deliberately
+    // no rule for bare 「整理：」/「制作：」 credit lines: 整理, 校对 and 制作 are
+    // ordinary verbs — in a 修仙 novel 制作 appears on nearly every page — and
+    // any pattern loose enough to catch the credits also deletes the story.
+    r"本(书|書)由.{0,20}(整理|制作|製作|提供|发布|發佈)",
     r"书友群|書友群|QQ\s*群|Q\s*群|微信(公众号|公眾號)|公众号|公眾號|扫描二维码|掃描二維碼|加\s*群",
     // Site names commonly stamped into every chapter
     r"起点中文网|起點中文網|纵横中文网|縱橫中文網|晋江文学城|晉江文學城|飞卢|飛盧|逐浪|17K小说|小说阅读网",
@@ -57,8 +59,29 @@ const BUILTIN_AD_PATTERNS: &[&str] = &[
     r"^[\s　]*[（(【\[]\s*本章(完|结|結)\s*[)）】\]]\s*$",
 ];
 
-static BUILTIN_ADS: Lazy<Vec<Regex>> = Lazy::new(|| {
-    BUILTIN_AD_PATTERNS
+/// Patterns that only apply to short lines.
+///
+/// `求月票` on a line of its own is unmistakably an author's aside. The same
+/// words at the start of a hundred-character line mean the aside was glued onto
+/// a paragraph in the source — and deleting that line would take the story with
+/// it. The bias is deliberate: an author's note surviving into the EPUB is a
+/// blemish, deleted prose is data loss.
+const WEAK_AD_PATTERNS: &[&str] = &[
+    r"^[\s　]*[（(【\[]?\s*(未完待续|未完待續|求(推荐|推薦|收藏|订阅|訂閱|月票|打赏|打賞|票)|推荐票|推薦票|月票)",
+];
+
+/// Display columns above which [`WEAK_AD_PATTERNS`] stop applying.
+const WEAK_AD_MAX_WIDTH: usize = 50;
+
+static STRONG_ADS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    STRONG_AD_PATTERNS
+        .iter()
+        .map(|p| Regex::new(p).expect("valid builtin ad pattern"))
+        .collect()
+});
+
+static WEAK_ADS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    WEAK_AD_PATTERNS
         .iter()
         .map(|p| Regex::new(p).expect("valid builtin ad pattern"))
         .collect()
@@ -102,7 +125,15 @@ impl AdMatcher {
         if self.is_kept(line) {
             return false;
         }
-        BUILTIN_ADS.iter().any(|r| r.is_match(line)) || self.extra.iter().any(|r| r.is_match(line))
+        if STRONG_ADS.iter().any(|r| r.is_match(line)) {
+            return true;
+        }
+        // The user asked for their own patterns explicitly, so those are trusted
+        // at any length.
+        if self.extra.iter().any(|r| r.is_match(line)) {
+            return true;
+        }
+        str_width(line) <= WEAK_AD_MAX_WIDTH && WEAK_ADS.iter().any(|r| r.is_match(line))
     }
 }
 
@@ -677,6 +708,54 @@ mod tests {
         let (out, report) = clean(&text, &cfg());
         assert!(!out.contains("某某书城"));
         assert!(report.removed_ad_lines() >= 10);
+    }
+
+    /// Regression from a real 6.4M-character 修仙 novel: an earlier rule matched
+    /// any line ending near 制作 / 整理 / 校对, which deleted dozens of ordinary
+    /// paragraphs. Those words are plain verbs and get no rule at all now.
+    #[test]
+    fn prose_containing_crafting_verbs_survives() {
+        let prose = [
+            "王林眉头紧皱，苦笑的看着巴掌大的铁片，心里颇为郁闷，他不会炼器，制作不出剑胚，眼下只能如此了。",
+            "通过制作冰雕，来换取生活所需。",
+            "只不过这种逆流术，只能用在以调、融、合的方式制作出的法宝上。",
+            "尤其是这种以特殊的方式制作而成的梅汤，更是仿若琼浆玉液。",
+            "此番前来，一为校对典籍，二为整理旧物。",
+        ];
+        let matcher = no_ads();
+        for line in prose {
+            assert!(!matcher.is_ad(line), "误判为广告：{line}");
+        }
+    }
+
+    #[test]
+    fn release_group_credit_anchored_on_benshuyou_is_still_caught() {
+        let matcher = no_ads();
+        assert!(matcher.is_ad("本书由天天书吧整理制作"));
+        assert!(matcher.is_ad("本书由网提供作者为耳根:"));
+    }
+
+    /// A long line that merely *starts* with an author's aside is a paragraph
+    /// with a stray prefix. Keeping a blemish beats deleting the story.
+    #[test]
+    fn long_line_starting_with_an_author_aside_is_kept() {
+        let matcher = no_ads();
+        let glued = "求月票第五魄，其色为绿，绿为树木之本，树有开枝散叶之意，此魄，是七彩仙尊的本能所化，此魄轮回诞生之人，若为凡人，则子孙满堂。";
+        assert!(!matcher.is_ad(glued), "长行被整行删除会丢正文");
+    }
+
+    #[test]
+    fn short_author_asides_are_still_removed() {
+        let matcher = no_ads();
+        for line in [
+            "求月票",
+            "月票告急",
+            "（未完待续）",
+            "求推荐票！求收藏！",
+            "月票粘连，郑重求月票:",
+        ] {
+            assert!(matcher.is_ad(line), "未识别的作者插话：{line}");
+        }
     }
 
     #[test]

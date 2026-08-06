@@ -10,26 +10,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Online metadata lookup** (`--scrape`, `--scrape-url`, `--scrape-auto`).
   Searches by title and author — either inferred or given with
-  `--title`/`--author` — scores the candidates, and fills in the blurb, genre
-  tags, completion status, publication date and cover. A book URL can be given
-  directly to skip the search.
-- **Official chapter titles.** Damaged headings (`第一章` with the subtitle
-  lost) are replaced with the site's. The catalogue is cut into monotonically
-  increasing ordinal runs so a volume that restarts its numbering cannot
-  hijack the main sequence, and the alignment is abandoned wholesale if fewer
-  than `--title-match-ratio` of chapters correspond.
+  `--title`/`--author` — scores the candidates, and fills in the author, blurb,
+  genre tags, completion status, update date and cover, verbatim. A book URL can
+  be given directly to skip the search. Scraped values only ever fill gaps;
+  anything set in a config file or on the command line wins.
 - **Generic `og:novel` provider**, so `--scrape-url` works on any site
   implementing that meta convention rather than a single hard-coded one.
-- Cover images are downloaded at full size and preferred over the generated one.
 - Chapter titles now keep the whole heading line (`第一章 陨落的天才` rather
   than `陨落的天才`), matching Chinese ebook convention.
 
+### Fixed
+
+- **Advertising rules no longer delete prose.** A release-credit pattern
+  matched any line ending near 制作 / 整理 / 校对 — ordinary verbs that appear
+  constantly in 修仙 fiction. On a real 6.4M-character novel it silently removed
+  ~10,000 characters of story. That rule is gone entirely, and author asides
+  (求月票 and friends) now only apply to short lines, so a paragraph that merely
+  starts with one is kept intact. The bias is explicit: a surviving author's
+  note is a blemish, deleted prose is data loss.
+
 ### Notes
 
-- Scraping requests metadata only, never chapter text; it is rate limited to
-  one request per 1.5 s by default, runs sequentially, and falls back to local
-  inference on any failure — including a site returning an access challenge,
-  which is never worked around.
+- Scraping requests metadata only — not chapter text, and not the chapter list.
+  It is rate limited to one request per 1.5 s by default, runs sequentially, and
+  falls back to local inference on any failure, including a site returning an
+  access challenge, which is never worked around.
 
 ## [0.1.0] - 2026-08-05
 

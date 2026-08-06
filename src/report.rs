@@ -296,17 +296,6 @@ fn scrape_lines(a: &Analysis, style: Style) -> String {
     if sc.cover_downloaded {
         detail.push("封面已下载".into());
     }
-    match &sc.titles {
-        Some(t) if t.skipped.is_none() => detail.push(format!(
-            "官方标题 {}/{} 已采用（改写 {}）",
-            t.matched, t.eligible, t.applied
-        )),
-        Some(t) => detail.push(style.yellow(&format!(
-            "官方标题未采用：{}",
-            t.skipped.as_deref().unwrap_or("")
-        ))),
-        None => {}
-    }
     if !detail.is_empty() {
         s.push_str(&format!("        {}\n", detail.join(" · ")));
     }
@@ -332,6 +321,14 @@ fn warnings(a: &Analysis, style: Style) -> String {
     all.extend(a.clean.warnings.iter().cloned());
     all.extend(a.detect.warnings.iter().cloned());
     all.extend(a.meta.notes.iter().cloned());
+    // Judged against the final metadata, so a gap that scraping or a CLI flag
+    // filled in is not reported as missing.
+    if a.book.meta.title.is_none() {
+        all.push("未能确定书名，可用 --title 指定".into());
+    }
+    if a.book.meta.author.is_none() {
+        all.push("未能确定作者，可用 --author 指定或加 --scrape 联网补全".into());
+    }
     if !a.detect.numbering_gaps.is_empty() {
         let sample: Vec<String> = a
             .detect
@@ -541,16 +538,7 @@ pub fn conversion_json(c: &Conversion) -> serde_json::Value {
             "matched_author": sc.matched_author,
             "score": sc.score,
             "filled": sc.filled,
-            "official_chapters": sc.official_chapters,
             "cover_downloaded": sc.cover_downloaded,
-            "titles": sc.titles.as_ref().map(|t| json!({
-                "matched": t.matched,
-                "eligible": t.eligible,
-                "applied": t.applied,
-                "ratio": t.ratio,
-                "run": t.run,
-                "skipped": t.skipped,
-            })),
             "warnings": sc.warnings,
             "error": sc.error,
             "candidates": sc.candidates.iter().map(|c| json!({
